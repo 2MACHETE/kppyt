@@ -9,6 +9,13 @@ from tkinter import filedialog, ttk
 
 from PIL import Image, ImageTk
 
+from config import (
+    ROOT_DIR,
+    TRAIN_DIR,
+    TEST_DIR,
+    MODEL_PATH
+)
+
 from emotion_model import EmotionCNN
 from translator import EmotionTranslator
 
@@ -18,14 +25,18 @@ class EmotionApp:
         self.root = root
 
         self.root.title(
-            "курсяк"
+            "Сухочев бИЦ-241 Распознавание лиц CNN"
         )
 
-        self.root.geometry("940x680")
-        self.root.minsize(780, 580)
+        self.root.geometry("1040x820")
+        self.root.minsize(900, 700)
 
         self.recognizer = EmotionCNN()
         self.translator = EmotionTranslator()
+
+        self.train_dir = Path(TRAIN_DIR)
+        self.test_dir = Path(TEST_DIR)
+        self.model_path = Path(MODEL_PATH)
 
         self.current_image_path = None
         self.preview_image = None
@@ -113,7 +124,7 @@ class EmotionApp:
 
         actions_frame = ttk.LabelFrame(
             container,
-            text="Действия",
+            text="Работа с изображением",
             padding=12
         )
 
@@ -121,18 +132,6 @@ class EmotionApp:
             row=1,
             column=1,
             sticky="new"
-        )
-
-        self.train_button = ttk.Button(
-            actions_frame,
-            text="Обучить модель",
-            style="Action.TButton",
-            command=self.on_train
-        )
-
-        self.train_button.pack(
-            fill="x",
-            pady=5
         )
 
         self.load_button = ttk.Button(
@@ -159,18 +158,6 @@ class EmotionApp:
             pady=5
         )
 
-        self.test_button = ttk.Button(
-            actions_frame,
-            text="Проверить на test",
-            style="Action.TButton",
-            command=self.on_evaluate
-        )
-
-        self.test_button.pack(
-            fill="x",
-            pady=5
-        )
-
         output_frame = ttk.LabelFrame(
             container,
             text="Результат",
@@ -182,14 +169,14 @@ class EmotionApp:
             column=0,
             columnspan=2,
             sticky="ew",
-            pady=(14, 0)
+            pady=(14, 10)
         )
 
         output_frame.columnconfigure(0, weight=1)
 
         self.output = tk.Text(
             output_frame,
-            height=6,
+            height=5,
             wrap="word",
             font=("Segoe UI", 10)
         )
@@ -202,7 +189,7 @@ class EmotionApp:
 
         self.output.insert(
             "1.0",
-            "Загрузите фотографию и нажмите 'Определить'\n"
+            "Загрузите фотографию и нажмите 'Определить'.\n"
             "Модель должна быть предварительно обучена!!"
         )
 
@@ -210,11 +197,169 @@ class EmotionApp:
             state="disabled"
         )
 
+        service_frame = ttk.LabelFrame(
+            container,
+            text="Настройки / сервис",
+            padding=12
+        )
+
+        service_frame.grid(
+            row=3,
+            column=0,
+            columnspan=2,
+            sticky="ew"
+        )
+
+        service_frame.columnconfigure(1, weight=1)
+
+        self.train_button = ttk.Button(
+            service_frame,
+            text="Обучить модель",
+            style="Action.TButton",
+            command=self.on_train
+        )
+
+        self.train_button.grid(
+            row=0,
+            column=0,
+            sticky="w",
+            padx=(0, 10),
+            pady=(0, 10)
+        )
+
+        self.test_button = ttk.Button(
+            service_frame,
+            text="Проверка на тестовых данных",
+            style="Action.TButton",
+            command=self.on_evaluate
+        )
+
+        self.test_button.grid(
+            row=0,
+            column=2,
+            sticky="e",
+            pady=(0, 10)
+        )
+
+        ttk.Label(
+            service_frame,
+            text="Данные для обучения:"
+        ).grid(
+            row=1,
+            column=0,
+            sticky="w",
+            pady=4
+        )
+
+        self.train_path_label = ttk.Label(
+            service_frame,
+            text=str(self.train_dir),
+            wraplength=600
+        )
+
+        self.train_path_label.grid(
+            row=1,
+            column=1,
+            sticky="ew",
+            padx=8,
+            pady=4
+        )
+
+        self.choose_train_button = ttk.Button(
+            service_frame,
+            text="Выбрать папку",
+            command=self.on_select_train_dir
+        )
+
+        self.choose_train_button.grid(
+            row=1,
+            column=2,
+            sticky="e",
+            pady=4
+        )
+
+        ttk.Label(
+            service_frame,
+            text="Тестовые данные:"
+        ).grid(
+            row=2,
+            column=0,
+            sticky="w",
+            pady=4
+        )
+
+        self.test_path_label = ttk.Label(
+            service_frame,
+            text=str(self.test_dir),
+            wraplength=600
+        )
+
+        self.test_path_label.grid(
+            row=2,
+            column=1,
+            sticky="ew",
+            padx=8,
+            pady=4
+        )
+
+        self.choose_test_button = ttk.Button(
+            service_frame,
+            text="Выбрать папку",
+            command=self.on_select_test_dir
+        )
+
+        self.choose_test_button.grid(
+            row=2,
+            column=2,
+            sticky="e",
+            pady=4
+        )
+
+        ttk.Label(
+            service_frame,
+            text="Файл модели:"
+        ).grid(
+            row=3,
+            column=0,
+            sticky="w",
+            pady=4
+        )
+
+        self.model_path_label = ttk.Label(
+            service_frame,
+            text=str(self.model_path),
+            wraplength=600
+        )
+
+        self.model_path_label.grid(
+            row=3,
+            column=1,
+            sticky="ew",
+            padx=8,
+            pady=4
+        )
+
+        self.choose_model_button = ttk.Button(
+            service_frame,
+            text="Выбрать .keras",
+            command=self.on_select_model
+        )
+
+        self.choose_model_button.grid(
+            row=3,
+            column=2,
+            sticky="e",
+            pady=4
+        )
+
         self.action_buttons = [
-            self.train_button,
             self.load_button,
             self.detect_button,
-            self.test_button
+            self.train_button,
+            self.test_button,
+            self.choose_train_button,
+            self.choose_test_button,
+            self.choose_model_button
         ]
 
     def _set_output(self, message):
@@ -235,6 +380,104 @@ class EmotionApp:
         self.output.configure(
             state="disabled"
         )
+
+    def _get_initial_directory(self, path):
+        path = Path(path)
+
+        if path.is_file():
+            path = path.parent
+
+        if not path.exists():
+            path = Path(ROOT_DIR)
+
+        return str(path)
+
+    def on_select_train_dir(self):
+        selected = filedialog.askdirectory(
+            title="Выберите папку с обучающими данными",
+            initialdir=self._get_initial_directory(
+                self.train_dir
+            )
+        )
+
+        if not selected:
+            return
+
+        self.train_dir = Path(selected)
+
+        self.recognizer.set_train_dir(
+            self.train_dir
+        )
+
+        self.train_path_label.configure(
+            text=str(self.train_dir)
+        )
+
+        self._set_output(
+            f"Выбрана папка для обучения:\n{self.train_dir}"
+        )
+
+    def on_select_test_dir(self):
+        selected = filedialog.askdirectory(
+            title="Выберите папку с тестовыми данными",
+            initialdir=self._get_initial_directory(
+                self.test_dir
+            )
+        )
+
+        if not selected:
+            return
+
+        self.test_dir = Path(selected)
+
+        self.recognizer.set_test_dir(
+            self.test_dir
+        )
+
+        self.test_path_label.configure(
+            text=str(self.test_dir)
+        )
+
+        self._set_output(
+            f"Выбрана папка с тестовыми данными:\n{self.test_dir}"
+        )
+
+    def on_select_model(self):
+        selected = filedialog.askopenfilename(
+            title="Выберите модель Keras",
+            initialdir=self._get_initial_directory(
+                self.model_path
+            ),
+            filetypes=[
+                ("Модели Keras", "*.keras"),
+                ("Все файлы", "*.*")
+            ]
+        )
+
+        if not selected:
+            return
+
+        try:
+            self.model_path = Path(selected)
+
+            self.recognizer.set_model_path(
+                self.model_path
+            )
+
+            self.model_path_label.configure(
+                text=str(self.model_path)
+            )
+
+            self._set_output(
+                f"Выбрана модель:\n{self.model_path}\n"
+                "Модель будет загружена при следующем "
+                "распознавании или тестировании."
+            )
+
+        except Exception as error:
+            self._set_output(
+                f"Ошибка выбора модели:\n{error}"
+            )
 
     def on_load_photo(self):
         selected_path = filedialog.askopenfilename(
@@ -276,7 +519,7 @@ class EmotionApp:
 
             self._set_output(
                 f"Загружен файл: {Path(selected_path).name}\n"
-                "Нажмите «Определить»."
+                "Нажмите 'Определить'."
             )
 
         except Exception as error:
@@ -299,7 +542,7 @@ class EmotionApp:
     def on_detect(self):
         if not self.current_image_path:
             self._set_output(
-                "Сначала загрузите изображение."
+                "Сначала загрузите изображение"
             )
             return
 
@@ -379,7 +622,7 @@ class EmotionApp:
                     self._set_output(
                         "Операция завершилась с ошибкой:\n"
                         f"{result}\n"
-                        "Подробности находятся в консоли."
+                        "Подробности находятся в консоли"
                     )
 
                     print(
@@ -392,14 +635,14 @@ class EmotionApp:
 
                 elif task_name == "train":
                     self._set_output(
-                        "Обучение завершено. "
-                        "Модель сохранена в файле emotion_cnn.keras."
+                        "Обучение завершено.\n"
+                        f"Модель сохранена:\n{self.model_path}"
                     )
 
                 elif task_name == "evaluate":
                     self._set_output(
-                        "Проверка завершена. "
-                        "Метрики и матрица ошибок выведены в консоль."
+                        "Проверка завершена\n"
+                        "Метрики и матрица ошибок выведены в консоль"
                     )
 
                 print(

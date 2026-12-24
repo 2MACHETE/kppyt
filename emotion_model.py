@@ -2,6 +2,7 @@ import cv2
 import numpy as np
 import tensorflow as tf
 
+from pathlib import Path
 from PIL import Image
 from sklearn.metrics import classification_report, confusion_matrix
 
@@ -22,6 +23,10 @@ class EmotionCNN:
     def __init__(self):
         self.model = None
 
+        self.train_dir = Path(TRAIN_DIR)
+        self.test_dir = Path(TEST_DIR)
+        self.model_path = Path(MODEL_PATH)
+
         cascade_path = (
             cv2.data.haarcascades +
             "haarcascade_frontalface_default.xml"
@@ -31,10 +36,31 @@ class EmotionCNN:
 
         if self.face_cascade.empty():
             raise RuntimeError(
-                "Не удалось загрузить каскад Хаара для поиска лица"
+                "Не удалось загрузить каскад Хаара для поиска лица."
             )
 
+    def set_train_dir(self, directory):
+        self.train_dir = Path(directory)
+
+    def set_test_dir(self, directory):
+        self.test_dir = Path(directory)
+
+    def set_model_path(self, model_path):
+        model_path = Path(model_path)
+
+        if model_path.suffix.lower() != ".keras":
+            raise ValueError(
+                "Файл модели должен иметь расширение .keras"
+            )
+
+        self.model_path = model_path
+
+        # Сбрасываем загруженную модель, чтобы использовать выбранную.
+        self.model = None
+
     def _check_dataset(self, directory):
+        directory = Path(directory)
+
         if not directory.exists():
             raise FileNotFoundError(
                 f"Не найдена папка датасета: {directory}"
@@ -65,7 +91,8 @@ class EmotionCNN:
             class_dir = directory / class_name
 
             has_images = any(
-                file.is_file() and file.suffix.lower() in allowed_extensions
+                file.is_file()
+                and file.suffix.lower() in allowed_extensions
                 for file in class_dir.iterdir()
             )
 
@@ -177,14 +204,19 @@ class EmotionCNN:
 
     def train_model(self):
         print(
-            "\n[обучение] Подготовка FER-2013",
+            "\n[ОБУЧЕНИЕ] Подготовка датасета...",
             flush=True
         )
 
-        self._check_dataset(TRAIN_DIR)
+        self._check_dataset(self.train_dir)
+
+        print(
+            f"[ОБУЧЕНИЕ] Папка: {self.train_dir}",
+            flush=True
+        )
 
         val_ds = tf.keras.utils.image_dataset_from_directory(
-            TRAIN_DIR,
+            self.train_dir,
             labels="inferred",
             label_mode="int",
             class_names=list(CLASS_NAMES),
@@ -198,7 +230,7 @@ class EmotionCNN:
         )
 
         train_ds = tf.keras.utils.image_dataset_from_directory(
-            TRAIN_DIR,
+            self.train_dir,
             labels="inferred",
             label_mode="int",
             class_names=list(CLASS_NAMES),
@@ -228,7 +260,7 @@ class EmotionCNN:
 
         if np.any(counts == 0):
             raise ValueError(
-                "В обучающей выборке есть пустой класс"
+                "В обучающей выборке обнаружен пустой класс."
             )
 
         total = len(labels)
@@ -241,21 +273,26 @@ class EmotionCNN:
         }
 
         print(
-            "[Обучение] Количество изображений по классам:",
+            "[ОБУЧЕНИЕ] Количество изображений по классам:",
             dict(zip(CLASS_NAMES, counts.tolist())),
             flush=True
         )
 
         print(
-            "[обучение] Доступные GPU:",
+            "[ОБУЧЕНИЕ] Доступные GPU:",
             tf.config.list_physical_devices("GPU"),
             flush=True
         )
 
         print(
-            f"[обучение] Запуск на {EPOCHS} эпох "
+            f"[ОБУЧЕНИЕ] Запуск на {EPOCHS} эпох "
             "(с ранней остановкой)...",
             flush=True
+        )
+
+        self.model_path.parent.mkdir(
+            parents=True,
+            exist_ok=True
         )
 
         self.model = self._build_model()
@@ -263,7 +300,7 @@ class EmotionCNN:
 
         callbacks = [
             tf.keras.callbacks.ModelCheckpoint(
-                filepath=str(MODEL_PATH),
+                filepath=str(self.model_path),
                 monitor="val_accuracy",
                 mode="max",
                 save_best_only=True,
@@ -295,32 +332,34 @@ class EmotionCNN:
             verbose=1
         )
 
-        self.model.save(MODEL_PATH)
+        self.model.save(str(self.model_path))
 
         print(
-            f"[обучение] Модель сохранена: {MODEL_PATH}",
+            f"[ОБУЧЕНИЕ] Модель сохранена: {self.model_path}",
             flush=True
         )
 
         print(
-            "[обучение] Лучшая точность на validation:",
+            "[ОБУЧЕНИЕ] Лучшая точность на validation:",
             f"{max(history.history['val_accuracy']):.4f}",
             flush=True
         )
 
-        return str(MODEL_PATH)
+        return str(self.model_path)
 
     def load_model(self):
-        if not MODEL_PATH.exists():
+        if not self.model_path.exists():
             raise FileNotFoundError(
-                "Файл модели не найден. "
-                "Сначала нажмите «Обучить модель»."
+                f"Файл модели не найден: {self.model_path}\n"
+                "Сначала обучите модель или выберите существующий файл."
             )
 
-        self.model = tf.keras.models.load_model(MODEL_PATH)
+        self.model = tf.keras.models.load_model(
+            str(self.model_path)
+        )
 
         print(
-            f"[модель] Загружена: {MODEL_PATH}",
+            f"[МОДЕЛЬ] Загружена: {self.model_path}",
             flush=True
         )
 
@@ -334,12 +373,17 @@ class EmotionCNN:
         self._ensure_model()
 
         print(
-            "\n[тест] Загрузка папки FER-2013/test...",
+            "\n[ТЕСТИРОВАНИЕ] Загрузка тестовых данных...",
+            flush=True
+        )
+
+        print(
+            f"[ТЕСТИРОВАНИЕ] Папка: {self.test_dir}",
             flush=True
         )
 
         test_ds = self._load_directory(
-            TEST_DIR,
+            self.test_dir,
             shuffle=False
         ).prefetch(tf.data.AUTOTUNE)
 
@@ -365,7 +409,7 @@ class EmotionCNN:
         )
 
         print(
-            "\nРезультаты тестирования",
+            "\n========== РЕЗУЛЬТАТЫ ТЕСТИРОВАНИЯ ==========",
             flush=True
         )
 
@@ -412,7 +456,7 @@ class EmotionCNN:
         )
 
         print(
-            "==\n",
+            "=============================================\n",
             flush=True
         )
 
@@ -436,7 +480,7 @@ class EmotionCNN:
 
             note = (
                 "Изображение 48×48 принято "
-                "как готовый фрагмент лица"
+                "как готовый фрагмент лица."
             )
 
         else:
@@ -465,7 +509,7 @@ class EmotionCNN:
                 face = gray[y1:y2, x1:x2]
 
                 note = (
-                    "Лицо обнаружено и выделено автоматически"
+                    "Лицо обнаружено"
                 )
 
             else:
@@ -473,7 +517,7 @@ class EmotionCNN:
 
                 note = (
                     "Лицо не обнаружено: модель анализировала "
-                    "всё изображение. Результат может быть неточным"
+                    "всё изображение => результат может быть неточным."
                 )
 
         face = cv2.resize(
